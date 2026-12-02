@@ -1,0 +1,28 @@
+# Conda environment for SeisNN (tested versions).
+# Salvus (tested with 2026.5.0) is licensed and installed separately with the Mondaic
+# installer; it is not available from conda/pip channels and is needed only to build
+# Salvus meshes and run simulations.
+#
+#   conda env create -f environment.yml
+#   conda activate seisnn
+#   pip install -e . --no-build-isolation
+name: seisnn
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy=2.4
+  - scipy=1.16
+  - h5py=3.16
+  - pyyaml=6.0
+  - matplotlib=3.10
+  - pyvista=0.48
+  - meshio=5.3
+  - netCDF4=1.7
+  - obspy=1.5
+  - xarray
+  - pip
+  - pip:
+      - gmsh==4.15.2
+      - pytest>=9
+      # - salvus==2026.5.0   (licensed; install with the Mondaic installer)

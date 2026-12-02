@@ -1,0 +1,84 @@
+# Spherical cavity in a homogeneous half space.
+#
+# NN impulse response of a test mass 250 m deep, at the centre of a 20 m spherical
+# cavity, for a vertical 1 N force on the free surface 2 km horizontally from the
+# point above it.
+# Physical domain x, y in [-3, 3] km, z in [-3, 0] km; the 3 km absorbing layers
+# lie outside it, so the mesh is [-6, 6] x [-6, 6] x [-6, 0] km.
+# SI units (m, s, kg, Hz), z up. Keys are the argument names of the seisnn functions.
+
+name: sphere_cavity_half_space
+run: cubit_100hz                       # results go to output/<run>/{mesh,sim,nn}; new physics needs a new run name
+                                       # stored runs: cubit_100hz (current), cubit_50hz, gmsh_50hz (see README)
+
+domain:                                # physical domain + 3 km absorbing layer on five faces
+  lower: [-6000.0, -6000.0, -6000.0]
+  upper: [6000.0, 6000.0, 0.0]         # upper z = free surface
+
+materials:
+  - {name: crust, vp: 5000.0, vs: 3000.0, rho: 2700.0, qp: 300.0, qs: 150.0}
+
+cavity: {kind: sphere, center: [0.0, 0.0, -250.0], radius: 20.0}
+
+mesh:                                  # seisnn.meshing.cubit_sphere_mesh (Coreform Cubit on the cubit host)
+  frequency: 10.0                      # 2 elements per S wavelength at 10 Hz: 150 m
+  elements_per_wavelength: 2.0
+  inner_half_width: 250.0              # grid + O-grid in the box |x|, |y| <= 250 m, -500 <= z <= 0
+  inner_intervals: 2                   # 2 elements per quarter edge of the box and of the sphere arcs
+  radial_intervals: 5                  # sphere -> box, growing by 2 per element
+  radial_bias: 2.0
+  cavity_refinements: 1                # O-grid region refined once (factor 3): 2.6 m at the cavity wall
+  refine_top_slab: false
+
+cubit:                                 # where the Cubit build runs (writes in work_dir/<name>/<run>)
+  host: kit
+  executable: /home/syao/opt/Coreform-Cubit-2026.8/coreform_cubit
+  work_dir: /scratch/seis/users/syao/seisnn_cubit
+
+simulation:                            # Salvus, called directly by 02_simulate.py
+  site: jupiter_2026_5                 # JSC Jupiter booster (4 GH200 per node); the volume stays there
+  ranks: 8                             # 2 nodes
+  wall_time: 7200                      # [s]
+  start_time: 0.0
+  end_time: 5.0                        # all waves have left the 2.75 km NN sphere by about 2.3 s
+  time_step: 2.4752475247524754e-05    # 1 / (100 Hz x 404 steps): output at exactly 100 Hz (CFL estimate 2.53e-5)
+  polynomial_order: 4
+  source:
+    position: [-2000.0, 0.0, 0.0]      # on the free surface (side set z1)
+    force: [0.0, 0.0, 1.0]             # 1 N; NN forces scale linearly
+  wavelet: {frequency: 5.0, time_shift: 0.5}                  # Ricker
+  attenuation: {frequency: 10.0, reference_frequency: 5.0}    # linear-solid fit; Q at 5 Hz
+  absorbing:
+    side_sets: [x0, x1, y0, y1, z0]    # z1 (free surface) stays traction-free
+    width: 3000.0
+    taper_amplitude: 5.0
+  volume_output:
+    filename: volume_output.h5
+    sampling_frequency: 100.0
+    roi: {center: [0.0, 0.0, -250.0], radius: 3200.0}   # covers every element reaching into the NN sphere
+
+remote:                                # the cluster of the Salvus site; the volume stays there
+  host: jupiter
+  poll_interval: 30.0
+  download_volume: false               # NN computed next to the volume (03_nn.py --submit)
+  python: /e/project1/seismiccentralasia1/yao6/software/seisnn/venv/bin/python   # venv with seisnn
+  modules: [Stages/2025, GCCcore/.13.3.0, Python/3.12.3]                           # the venv's base Python
+  work_dir: /e/project1/seismiccentralasia1/yao6/newtonian/seisnn/sphere_cavity_half_space   # NN jobs: <work_dir>/<run>
+  slurm:                               # the NN job: one test mass, CPUs only (booster nodes are exclusive)
+    account: seismiccentralasia1
+    partition: booster
+    nodes: 1
+    ntasks: 1
+    cpus-per-task: 72                  # one Grace CPU of the GH200 node
+    time: "01:00:00"
+
+test_masses:
+  names: [TM]
+  positions: [[0.0, 0.0, -250.0]]
+  mass: 211.0
+
+nn:                                    # seisnn.nn_force_vectors (all three components)
+  outer_radius: 2750.0                 # the largest sphere inside the physical domain (reaches z = -3000 m)
+  near_field: {kind: gated, radius: 10.0, subdivisions: 4, tolerance: 0.01, restrict_to_sphere: true}
+  surface_terms: [cavern, z1]          # cavity wall and free surface
+  time_chunk_size: 8

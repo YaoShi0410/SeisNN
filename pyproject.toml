@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "seisnn"
+description = "Seismic Newtonian noise from spectral-element wavefields on native GLL points"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+authors = [{ name = "Shi Yao" }]
+dynamic = ["version"]
+dependencies = [
+    "numpy",
+    "scipy",
+    "h5py",
+    "pyyaml",
+]
+
+[project.optional-dependencies]
+plot = ["matplotlib", "pyvista"]
+mesh = ["gmsh", "meshio", "netCDF4"]
+
+[dependency-groups]
+dev = ["pytest>=9"]
+
+[tool.setuptools.dynamic]
+version = { attr = "seisnn.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+addopts = "-ra --import-mode=importlib -m \"not slow\""
+markers = [
+    "slow: takes longer than about a minute",
+    "salvus: needs Salvus (licence and the local Salvus site)",
+]

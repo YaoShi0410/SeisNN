@@ -1,0 +1,65 @@
+# Half-space Newtonian-noise benchmark: every setting of the case.
+#
+# Homogeneous viscoelastic half space (free surface z = 0), vertical 1 N Ricker point
+# force at the surface, test mass 2 km deep. NN integrated within 2 km on the native
+# GLL points (affine near field). SI units (m, s, kg, Hz), z up.
+# The scripts read this file; keys are the argument names of the seisnn functions.
+
+name: half_space
+run: reference                         # results go to output/<run>/{mesh,sim,nn}; new physics needs a new run name
+
+domain:                                # mesh box: physical domain + 3 km absorbing layers on five faces
+  lower: [-4000.0, -4000.0, -8000.0]
+  upper: [16000.0, 16000.0, 0.0]       # upper z = free surface
+
+materials:
+  - {name: crust, vp: 3000.0, vs: 1700.0, rho: 2700.0, qp: 300.0, qs: 150.0}
+
+mesh:                                  # seisnn.meshing.box_mesh: Gmsh all-hex box
+  frequency: 5.0                       # element size = vs / (frequency * elements_per_wavelength) = 226.7 m
+  elements_per_wavelength: 1.5
+  algorithm_3d: 10
+
+simulation:                            # Salvus, called directly by 02_simulate.py
+  site: jupiter_2026_5                 # your Salvus site
+  ranks: 32
+  wall_time: 7200                      # [s]
+  start_time: 0.0
+  end_time: 12.0
+  time_step: null                      # null: Salvus CFL estimate
+  polynomial_order: 4
+  source:
+    position: [1000.0, 1000.0, 0.0]    # on the free surface (side set z1)
+    force: [0.0, 0.0, 1.0]             # 1 N; NN forces scale linearly
+  wavelet: {frequency: 2.0, time_shift: 1.0}                    # Ricker
+  attenuation: {frequency: 5.0, reference_frequency: 2.5}       # linear-solid fit; null: elastic
+  absorbing:
+    side_sets: [x0, x1, y0, y1, z0]    # z1 (free surface) stays traction-free
+    width: 3000.0
+    taper_amplitude: 1.0
+  volume_output:
+    filename: volume_output.h5
+    sampling_frequency: 30.0
+    roi: {center: [10000.0, 10000.0, -2000.0], radius: 2500.0}  # elements whose centroid lies in this sphere
+
+remote:                                # a remote Salvus site (02_simulate.py --fetch)
+  host: jupiter                        # ssh alias of the cluster
+  poll_interval: 30.0
+
+test_masses:
+  names: [TM]
+  positions: [[10000.0, 10000.0, -2000.0]]
+  directions: [[1.0, 0.0, 0.0]]
+  mass: 211.0
+
+nn:                                    # seisnn.nn_forces
+  outer_radius: 2000.0
+  time_chunk_size: 8
+  near_field: {kind: affine, inner_radius: 10.0, regularization_radius: auto, safety_factor: 0.9}
+
+figures:
+  nn_plot:
+    analytical_predictions: auto       # auto: plane-wave predictions for a homogeneous mesh; on; off
+    tmin_s: null                       # null: direct P arrival - p_arrival_lead_s
+    tmax_s: null                       # null: last sample
+    p_arrival_lead_s: 1.0
